@@ -54,6 +54,12 @@ class OrcaAssistantAdapter:
             "sha256": hashlib.sha256(document).hexdigest() if document is not None else None,
             "fields": {name: widget.value for name, widget in self._cdxml_fields().items()},
         }
+        viewers = getattr(getattr(app, "result_box", None), "children", ())
+        panels = getattr(getattr(viewers[0], "tabs", None), "panels", {}) if viewers else {}
+        energy = panels.get("quantum_energy")
+        if energy is not None and hasattr(energy, "model"):
+            values["energy_selection"] = {"model_uuid": energy.model.value, "sector": energy._sector(),
+                                          "casci_uuid": energy.orca.value}
         values["revision"] = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
         values["cdxml"].update(
             choices=list(cdxml.structure_selector.options),
@@ -297,6 +303,62 @@ class OrcaAssistantAdapter:
             return {"state": self._state(), "calculation": data}
         return self.dispatch(select)
 
+    def _result_view(self, source_uuid, expected_revision):
+        state = self._require_revision(expected_revision)
+        views = self.app.result_box.children
+        if (not source_uuid or state["process_uuid"] != source_uuid or not views
+                or getattr(views[0], "data", {}).get("uuid") != source_uuid):
+            raise ValueError("Open the completed result and read its current revision.")
+        self.app.pages.selected_index = 2
+        return views[0]
+
+    def open_result_export(self, source_uuid, expected_revision, destination):
+        def show():
+            view = self._result_view(source_uuid, expected_revision)
+            panel = view.open_analysis("export")
+            exporter = panel._exporter
+            if exporter is None or panel.source_uuid != source_uuid:
+                raise ValueError("The native openBIS export form could not load the selected result.")
+            if destination:
+                if destination.get("type") != "EXPERIMENT":
+                    raise ValueError("Select an openBIS experiment for this result.")
+                exporter.select_destination_experiment(destination["instance"], destination["permid"])
+            experiment = exporter.select_experiment_widget.experiment_dropdown.value
+            if experiment in (None, "", "-1"):
+                experiment = None
+            message = (
+                "Review the selected experiment and result before exporting."
+                if experiment else "Choose the destination experiment in the open export form."
+            )
+            panel.status.value = "<p>" + message + "</p>"
+            return {"status": "export_form_open", "published": False,
+                    "experiment": experiment, "message": message}
+        return self.dispatch(show)
+
+    def compare_sampled_levels(self, source_uuid, expected_revision, sampled_uuid=None, casci_uuid=None):
+        from . import energy_services
+        from .quantum_energy import QuantumEnergy
+        view = self._result_view(source_uuid, expected_revision)
+        panel = view.open_analysis("quantum_energy")
+        if not isinstance(panel, QuantumEnergy) or not panel.model.value:
+            return {"status": "needs_model", "source_uuid": source_uuid,
+                    "message": "Select the orbital reference, active space and a stored Hamiltonian in Quantum-assisted energy levels."}
+        model, sector = panel.model.value, panel._sector()
+        sampled = [row for row in energy_services.stages(model, "solve-sampled", sector)
+                   if row["finished_ok"] and row["result"] and row["result"].get("levels")]
+        references = energy_services.orca_comparisons(model, sector)
+        evidence = {"source_uuid": source_uuid, "model_uuid": model, "sector": sector,
+                    "samples": [row["uuid"] for row in sampled], "references": [row["uuid"] for row in references]}
+        if sampled_uuid is None and len(sampled) == 1:
+            sampled_uuid = sampled[0]["uuid"]
+        reference = next((r for r in references if r["uuid"] == (casci_uuid or panel.orca.value)), None)
+        result = next((r["result"] for r in sampled if r["uuid"] == sampled_uuid), None)
+        if result is None or reference is None:
+            return dict(evidence, status="choose_compatible_saved_results")
+        return dict(evidence, status="compared", sampled_uuid=sampled_uuid, casci_uuid=reference["uuid"],
+                    sampling=result.get("samples_execution_kind"), levels_solver="classical sampled-subspace diagonalization",
+                    comparison=_MessageText(panel._orca_comparison_table(result, reference["result"])).text())
+
     def review(self, expected_revision):
         self._require_revision(expected_revision)
         self.app._confirm_structure()
@@ -359,6 +421,9 @@ class OrcaAssistantAdapter:
                           ["expected_revision"]), self.prepare_cdxml)
         registry.add("orca_open_calculation", "Open an ORCA calculation's results and return its structure UUID and metadata.",
             object_schema({"process_uuid": string}, ["process_uuid"]), self.select_process)
+        add("orca_compare_sampled_levels", "Read saved CASCI and sampled-subspace levels for the current ORCA result and compare compatible states.",
+            object_schema({**revision, "source_uuid": string, "sampled_uuid": string, "casci_uuid": string},
+                          ["expected_revision", "source_uuid"]), self.compare_sampled_levels)
         add("orca_review", "Validate and prepare the existing ORCA form. Uses the app's review path, which may store the reviewed structure, but does not submit.",
             object_schema(revision, ["expected_revision"]), self.review)
         add("orca_submit", "Submit the reviewed calculation through the existing app. The user reviews this action before execution.",

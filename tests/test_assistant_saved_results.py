@@ -28,18 +28,28 @@ def test_native_export_uses_verified_source_instance_and_no_publish(monkeypatch)
     native = SimpleNamespace(
         openbis_session=SimpleNamespace(url="https://local/"),
         select_experiment_widget=SimpleNamespace(
-            experiment_dropdown=ipw.Dropdown(options=["-1"])
+            experiment_dropdown=ipw.Dropdown(options=["-1", "2-5"])
         ),
     )
     wrapper = SimpleNamespace(source_uuid="source", _exporter=native, status=ipw.HTML())
     a = result_adapter(monkeypatch, wrapper)
-    dest = {"instance": "https://local", "permid": "2-5", "name": "<Ag>"}
+    def select(instance, permid):
+        if instance != "https://local":
+            raise ValueError("another ELN")
+        native.select_experiment_widget.experiment_dropdown.value = permid
+
+    native.select_destination_experiment = select
+    dest = {"type": "EXPERIMENT", "instance": "https://local", "permid": "2-5"}
+    result = a.open_result_export("source", "current", None)
+    assert result["experiment"] is None and not result["published"]
+    assert "Choose the destination experiment" in wrapper.status.value
     result = a.open_result_export("source", "current", dest)
-    assert result["status"] == "export_form_open" and result["experiment"] is None
-    assert not result["sample_link_applied"] and not result["published"]
-    assert "2-5" in wrapper.status.value and "&lt;Ag&gt;" in wrapper.status.value
+    assert result["status"] == "export_form_open" and result["experiment"] == "2-5"
+    assert not result["published"]
     with pytest.raises(ValueError, match="another ELN"):
         a.open_result_export("source", "current", dict(dest, instance="another"))
+    with pytest.raises(ValueError, match="experiment"):
+        a.open_result_export("source", "current", dict(dest, type="SAMPLE"))
     with pytest.raises(ValueError, match="completed result"):
         a.open_result_export("different", "current", dest)
     with pytest.raises(ValueError, match="form changed"):

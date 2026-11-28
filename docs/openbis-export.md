@@ -3,9 +3,11 @@
 Open **Export to openBIS** in the Results navigation. ORCA passes the entry's
 geometry/SCF workflow UUID directly to the common exporter, as in the QE app.
 The experiment, molecule and material selectors are part of that same form.
+The assistant can open the review before an experiment is selected. A physical
+sample is optional context. Only the native Export action publishes.
 There is no separate ORCA result picker or intermediate review button.
 
-Choose the destination and review the complete entry together: geometry/SCF,
+Choose a destination experiment and review the complete entry together: geometry/SCF,
 PDOS, orbital references, CASSCF, CASCI, correlation energies, vibrations,
 Dyson/Kondo results, cubes, maps and
 saved figures where available. The exporter follows stored AiiDA provenance at
@@ -31,9 +33,8 @@ Geometry/SCF, DOS and harmonic IR/Raman use the existing dedicated openBIS types
 Orbital cubes and spatial maps, including **Dyson and Kondo**, use
 `SPM_SIMULATION` with orbital-kind/source settings preserved. UNO occupations
 are not an energy DOS. Complete CASCI state tables, Dyson transition data and
-Kondo exchange matrices use the labelled `UNCLASSIFIED_SIMULATION` fallback
-until a separate searchable schema is reviewed. CASSCF and NEVPT2/CASPT2 keep
-their complete labelled state family in `UNCLASSIFIED_SIMULATION` with method
+Kondo exchange matrices use `ELECTRONIC_STRUCTURE` with the result-specific subtype. CASSCF and NEVPT2/CASPT2 keep
+their complete labelled state family in `ELECTRONIC_STRUCTURE` with method
 family `CAS`; objective weights, correction models, explicit shifts and native
 diagnostics stay with that family. RI-MP2 uses `ENERGY_CALCULATION`, with method
 family `OTHER` and its fresh-HF reference/correction/total decomposition.
@@ -67,7 +68,7 @@ established by those tests. See the [stage validation record](release-readiness.
 ### Additional stored results
 
 Orbital reordering/catalog, energy-export/stage workflows and native DMRG
-results now use the existing labelled `UNCLASSIFIED_SIMULATION` type. DMRG uses
+results now use the existing `ELECTRONIC_STRUCTURE` type and explicit result subtype. DMRG uses
 the existing `DMRG` method-family term and retains all roots, sweeps and recovery
 diagnostics. The DMRG table provides an export action even for a finished,
 unconverged exit-311 result, clearly marked `CONVERGED=false`; other failed or

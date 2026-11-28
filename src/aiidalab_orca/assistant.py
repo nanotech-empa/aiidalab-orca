@@ -1,7 +1,6 @@
 """Adapter between the shared assistant and the current ORCA form."""
 import hashlib
 import json
-from html import escape
 from html.parser import HTMLParser
 from pathlib import PurePath
 
@@ -320,19 +319,20 @@ class OrcaAssistantAdapter:
             exporter = panel._exporter
             if exporter is None or panel.source_uuid != source_uuid:
                 raise ValueError("The native openBIS export form could not load the selected result.")
-            if str(exporter.openbis_session.url).rstrip("/") != destination["instance"]:
-                raise ValueError("The native export form is connected to another ELN.")
-            # The export form attaches a calculation to an experiment. A physical
-            # SAMPLE is not one of its supported related-material selectors.
-            panel.status.value = (
-                "<p>Requested sample: " + escape(destination["name"]) + " · "
-                + escape(destination["permid"])
-                + ". Choose the destination experiment. This form does not link a physical SAMPLE.</p>"
-            )
+            if destination:
+                if destination.get("type") != "EXPERIMENT":
+                    raise ValueError("Select an openBIS experiment for this result.")
+                exporter.select_destination_experiment(destination["instance"], destination["permid"])
             experiment = exporter.select_experiment_widget.experiment_dropdown.value
-            return {"status": "export_form_open", "published": False, "sample_link_applied": False,
-                    "experiment": None if experiment in (None, "", "-1") else experiment,
-                    "message": "Review the destination experiment and export in the native form. A physical SAMPLE link is unsupported."}
+            if experiment in (None, "", "-1"):
+                experiment = None
+            message = (
+                "Review the selected experiment and result before exporting."
+                if experiment else "Choose the destination experiment in the open export form."
+            )
+            panel.status.value = "<p>" + message + "</p>"
+            return {"status": "export_form_open", "published": False,
+                    "experiment": experiment, "message": message}
         return self.dispatch(show)
 
     def compare_sampled_levels(self, source_uuid, expected_revision, sampled_uuid=None, casci_uuid=None):

@@ -2,6 +2,7 @@
 
 import asyncio
 import html
+from urllib.parse import parse_qs, urlsplit
 
 import ipywidgets as ipw
 
@@ -361,11 +362,27 @@ class OrcaApp(ipw.VBox):
             self.submit_button.disabled = self.review is None
             self._show_error(exc)
 
+    def open_search(self, notebook_url=""):
+        """Open a local result link, or show the ordinary search page."""
+        keys = parse_qs(urlsplit(notebook_url).query, keep_blank_values=True).get("pk", [])
+        if not keys:
+            self.pages.selected_index = 1
+            return
+        if len(keys) == 1 and 1 <= len(keys[0]) <= 19 and keys[0].isascii() and keys[0].isdecimal():
+            self.load_run(int(keys[0]))
+            if not self.error.value:
+                return
+            message = self.error.value
+        else:
+            message = "The result link needs a single numeric local workflow PK."
+        self.pages.selected_index = 1
+        self.history.detail.value = message
+
     def load_run(self, uuid):
         try:
-            inspect_run(uuid)
+            run = inspect_run(uuid)
             self._requested_analysis = self.analysis_chooser.choice.value
-            self.process_uuid = uuid
+            self.process_uuid = run["uuid"]
             self.pages.selected_index = 2
             self.refresh_status()
             self._start_polling()

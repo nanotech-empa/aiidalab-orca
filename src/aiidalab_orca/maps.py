@@ -56,6 +56,8 @@ class DysonMaps(ipw.VBox):
         self.compute.on_click(self._submit)
         self.previous = ipw.Dropdown(description='Numerical maps', style=style, layout=ipw.Layout(width='95%'))
         self.previous.observe(self._open, names='value')
+        self.refresh_maps = ipw.Button(description='Refresh numerical maps', icon='refresh', layout=ipw.Layout(width='auto'))
+        self.refresh_maps.on_click(lambda _: self._refresh())
         self.load_settings = ipw.Button(description='Load selected map settings into viewer', icon='upload', layout=ipw.Layout(width='auto'))
         self.load_settings.on_click(self._load_settings)
         self.vmin = ipw.FloatText(value=0., description='Shared minimum', style=style, layout=ipw.Layout(width='400px'))
@@ -99,7 +101,7 @@ class DysonMaps(ipw.VBox):
                      'Individual maps use its spin convention. The model produces STM-like intensities, without absolute current calibration.</p>'),
             self.map_resources,self.review, self.compute])
         self.empty = ipw.HTML()
-        super().__init__([self.previous,self.empty,self.figure_box,self.calculation,self.message])
+        super().__init__([self.previous,self.refresh_maps,self.empty,self.figure_box,self.calculation,self.message])
         for w in (self.selection, self.kind, self.complete, self.heights, self.kappa, self.padding):
             w.observe(self.invalidate, names='value')
         self.map_budget.observe(self.invalidate,names='revision')
@@ -227,9 +229,14 @@ class DysonMaps(ipw.VBox):
     def _refresh(self, selected=None):
         rows = service.map_history(self.cube_uuid)
         self.empty.value = '' if rows else '<p class="orca-notice">No constant-height maps have been computed for these cubes. Generate maps here when needed; the 3D orbital previews remain available.</p>'
-        self.previous.options = [('Select numerical maps', None)]+rows
-        if selected or rows:
-            self.previous.value = selected or rows[0][1]
+        current = self.previous.value
+        options = [('Select numerical maps', None)] + rows
+        if tuple(options) != self.previous.options:
+            self.previous.options = options
+        if rows:
+            available = {uuid for _, uuid in rows}
+            preferred = selected or current
+            self.previous.value = preferred if preferred in available else rows[0][1]
 
     def _open(self, change):
         if not change['new']:

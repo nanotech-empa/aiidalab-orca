@@ -142,6 +142,21 @@ def test_gui_defaults_complete_scope_and_legacy_figure_settings(monkeypatch,tmp_
         widget._open_figure(dict(new='legacy'))
         assert widget.normalization.value=='shared' and not widget.vmax.disabled
         assert (widget.vmin.value,widget.vmax.value)==(.01,.3)
+
+        # A different notebook finishes a map for the same cubes.
+        history = [('Earlier map', 'first')]
+        monkeypatch.setattr(frontend.service, 'map_history', lambda cube: list(history) if cube == 'source' else [])
+        monkeypatch.setattr(frontend.service, 'progress', lambda _: dict(finished=False))
+        monkeypatch.setattr(widget, '_start', lambda *args: None)
+        widget.refresh_maps.click()
+        assert widget.previous.value == 'first'
+        history.insert(0, ('Peer map', 'second'))
+        widget.refresh_maps.click()
+        assert widget.previous.value == 'first'
+        assert list(widget.previous.options)[1:] == history
+        widget.previous.value = 'second'
+        widget.refresh_maps.click()
+        assert widget.previous.value == 'second'
     finally:
         from aiidalab_orca.app import close_widget_tree
         close_widget_tree(widget)

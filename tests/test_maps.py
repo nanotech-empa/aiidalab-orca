@@ -147,7 +147,8 @@ def test_gui_defaults_complete_scope_and_legacy_figure_settings(monkeypatch,tmp_
         history = [('Earlier map', 'first')]
         monkeypatch.setattr(frontend.service, 'map_history', lambda cube: list(history) if cube == 'source' else [])
         monkeypatch.setattr(frontend.service, 'progress', lambda _: dict(finished=False))
-        monkeypatch.setattr(widget, '_start', lambda *args: None)
+        opened = []
+        monkeypatch.setattr(widget, '_start', lambda uuid, kind: opened.append(uuid))
         widget.refresh_maps.click()
         assert widget.previous.value == 'first'
         history.insert(0, ('Peer map', 'second'))
@@ -157,6 +158,9 @@ def test_gui_defaults_complete_scope_and_legacy_figure_settings(monkeypatch,tmp_
         widget.previous.value = 'second'
         widget.refresh_maps.click()
         assert widget.previous.value == 'second'
+        calls = len(opened)
+        widget._refresh('second')
+        assert opened[calls:] == ['second']
     finally:
         from aiidalab_orca.app import close_widget_tree
         close_widget_tree(widget)

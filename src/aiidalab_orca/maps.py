@@ -233,6 +233,10 @@ class DysonMaps(ipw.VBox):
         options = [('Select numerical maps', None)] + rows
         if tuple(options) != self.previous.options:
             self.previous.options = options
+        elif selected is not None and current == selected:
+            # Polling completed a job that was already selected while running.
+            self._open({'new': selected})
+            return
         if rows:
             available = {uuid for _, uuid in rows}
             preferred = selected or current

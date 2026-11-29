@@ -54,7 +54,7 @@ def prepare_batch(reference_uuid, electrons, norb, charges, multiplicities, valu
     active_batch = service.active_casci_batch(reference_uuid)
     space, rows = sector_requests(reference,electrons,norb,charges,multiplicities,values['nroots'])
     running = [row for row in service.runs(reference_uuid)
-               if row['state'] in ('created','running','waiting')]
+               if row['state'] in ('initializing','created','running','waiting')]
     for row in rows:
         if row['status'] == 'skip':
             continue

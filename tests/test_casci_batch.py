@@ -232,5 +232,28 @@ def test_status_outage_after_submission_keeps_batch_locked(batch_panel,monkeypat
         await panel._batch_task
         assert panel._batch_uuid=='accepted-batch' and panel._running
         assert panel.plan is None and panel.submit.disabled
-        assert 'temporary status outage' in panel.message.value
+        assert 'temporary status outage' in panel.batch_status.value
     asyncio.run(check())
+
+def test_first_status_failure_clears_after_success(batch_panel, monkeypatch):
+    panel, _, _ = batch_panel
+    queued = dict(charge=-1, multiplicity=1, uuid=None, state="queued", finished=False, success=False, message="")
+    terminal = dict(queued, uuid="sector-id", state="finished", finished=True, success=True)
+    reads = iter([OSError("temporary status outage"), dict(finished=True, sectors=[terminal])])
+
+    def read_status(_):
+        result = next(reads)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(casci_services, "casci_batch_progress", read_status)
+
+    async def observe():
+        panel._watch_batch("accepted-batch")
+        assert panel.submit.disabled and "temporary status outage" in (panel.batch_status.value + panel.message.value)
+        await panel._batch_task
+        assert not panel._running and "sector-id" in panel.batch_status.value
+        assert "temporary status outage" not in (panel.batch_status.value + panel.message.value)
+
+    asyncio.run(observe())

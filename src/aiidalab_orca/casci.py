@@ -421,13 +421,14 @@ class CasciStates(ipw.VBox):
         self._batch_uuid = str(uuid)
         self._running = True
         self.submit.disabled,self.common_submit.disabled = True,True
+        warning = None
         try:
             info = service.casci_batch_progress(self._batch_uuid)
         except Exception as exc:
             info = {'finished':False, 'sectors':[]}
-            self.message.value = '<p>Status unavailable; serial batch continues in AiiDA: '+html.escape(str(exc))+'</p>'
+            warning = str(exc)
         self._batch_jobs = info['sectors']
-        self._batch_status()
+        self._batch_status(warning)
         if self._batch_task:
             self._batch_task.cancel()
         if info['finished']:
@@ -440,10 +441,12 @@ class CasciStates(ipw.VBox):
                 # The queue belongs to the daemon and continues without this view.
                 pass
 
-    def _batch_status(self):
+    def _batch_status(self, warning=None):
         rows = data_table(['Charge','Multiplicity','Status','Calculation UUID','Details'],[
             [f'{row["charge"]:+d}',row['multiplicity'],row['state'],row['uuid'] or '—',row['message']]
             for row in self._batch_jobs],numeric_columns=(0,1),label='Batch calculation status')
+        if warning is not None:
+            rows += '<p>Status unavailable; serial batch continues in AiiDA: '+html.escape(warning)+'</p>'
         self.batch_status.value = ('<h4>Reviewed serial batch</h4><p>Batch <code>'+
             html.escape(self._batch_uuid or '')+'</code>. Sectors run one at a time in AiiDA, including '
             'after this page closes. Failed sectors retain their diagnostics; the next sector waits for '
@@ -467,7 +470,7 @@ class CasciStates(ipw.VBox):
                         return
                 except Exception as exc:
                     # Keep submission locked while the daemon's queue may be active.
-                    self.message.value = '<p>Status unavailable; serial batch continues in AiiDA: '+html.escape(str(exc))+'</p>'
+                    self._batch_status(str(exc))
                 await asyncio.sleep(3)
         except asyncio.CancelledError:
             pass

@@ -156,3 +156,26 @@ def test_saved_sectors_are_reused_without_new_native_children(plan):
     outputs,parent=engine.run_get_node(b)
     assert parent.is_finished_ok and not parent.called_descendants
     assert all(row['state']=='reused' and row['success'] for row in outputs['report']['sectors'])
+
+def test_stored_batch_and_sector_without_initial_process_state(plan):
+    """Links may be readable before the engine records its first process state."""
+    ref = orm.load_node(plan['reference_uuid']).outputs.orbital_reference
+    sector = orm.WorkChainNode(process_type=casci.PROCESS_TYPE)
+    settings = next(row['settings'] for row in plan['rows'] if row['status'] == 'compute')
+    for label, data in [('orbital_reference', ref), ('settings', orm.Dict(dict=settings).store()),
+                        ('active_space', orm.Dict(dict=plan['active_space']).store())]:
+        sector.base.links.add_incoming(data, common.LinkType.INPUT_WORK, label)
+    sector.store()
+    sector_uuid = str(sector.uuid)
+    assert sector.process_state is None and service.progress(sector_uuid)['state'] == 'initializing'
+    assert any(row['uuid'] == sector_uuid and row['state'] == 'initializing'
+               for row in service.runs(plan['reference_uuid']))
+
+    batch = orm.WorkChainNode(process_type=backend.PROCESS_TYPE)
+    batch.base.links.add_incoming(ref, common.LinkType.INPUT_WORK, 'orbital_reference')
+    requests = orm.List(list=[{'settings': settings, 'uuid': sector_uuid}]).store()
+    batch.base.links.add_incoming(requests, common.LinkType.INPUT_WORK, 'requests')
+    batch.store()
+    assert service.active_casci_batch(plan['reference_uuid']) == str(batch.uuid)
+    status = service.casci_batch_progress(str(batch.uuid))
+    assert not status['finished'] and status['state'] == status['sectors'][0]['state'] == 'initializing'

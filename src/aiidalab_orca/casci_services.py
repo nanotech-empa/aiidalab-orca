@@ -154,11 +154,16 @@ def submit_casci(plan):
     return str(submit(casci_builder(plan)).uuid)
 
 
+def _state_label(node):
+    state = node.process_state
+    return state.value if state is not None else 'initializing'
+
+
 def progress(uuid):
     node = orm.load_node(uuid)
     from aiida_empa_orca.native_output import retrieval_warnings
     return {'uuid':str(uuid), 'finished':node.is_terminated, 'success':node.is_finished_ok,
-            'state':node.process_state.value, 'process_type':node.process_type, 'message':node.exit_message or '',
+            'state':_state_label(node), 'process_type':node.process_type, 'message':node.exit_message or '',
             'reports':[entry.message for entry in orm.Log.collection.get_logs_for(node)] + retrieval_warnings(node)}
 
 
@@ -193,7 +198,7 @@ def runs(reference_uuid):
     result = []
     for uuid in casci.existing_calculations(node.outputs.orbital_reference.uuid):
         run = orm.load_node(uuid)
-        result.append({'uuid':str(uuid), 'label':run.label, 'state':run.process_state.value,
+        result.append({'uuid':str(uuid), 'label':run.label, 'state':_state_label(run),
                        'date':run.ctime.isoformat(), 'space':run.inputs.active_space.get_dict(),
                        'settings':run.inputs.settings.get_dict()})
     return result
@@ -204,7 +209,9 @@ def active_casci_batch(reference_uuid):
     ref = orm.load_node(reference_uuid).outputs.orbital_reference
     rows = orm.QueryBuilder().append(orm.Dict, filters={'uuid':str(ref.uuid)}, tag='ref').append(
         orm.WorkChainNode, with_incoming='ref', edge_filters={'label':'orbital_reference'}, tag='batch',
-        filters={'process_type':PROCESS_TYPE, 'attributes.process_state':{'!in':['finished','excepted','killed']}},
+        filters={'process_type':PROCESS_TYPE, 'or':[
+            {'attributes.process_state':{'!in':['finished','excepted','killed']}},
+            {'attributes':{'!has_key':'process_state'}}]},
         project='uuid').order_by({'batch':{'ctime':'desc'}}).all(flat=True)
     return str(rows[0]) if rows else None
 
@@ -251,5 +258,5 @@ def casci_batch_progress(uuid):
             elif node.is_terminated:
                 row.update(state='not submitted',finished=True,message=node.exit_message or 'Batch terminated')
             rows.append(row)
-    return {'uuid':str(uuid), 'state':node.process_state.value, 'finished':node.is_terminated,
+    return {'uuid':str(uuid), 'state':_state_label(node), 'finished':node.is_terminated,
             'success':node.is_finished_ok, 'message':node.exit_message or '', 'sectors':rows}

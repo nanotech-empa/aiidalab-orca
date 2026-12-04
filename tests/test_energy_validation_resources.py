@@ -38,7 +38,7 @@ def test_real_validation_builder_inherits_budget_and_threads(export_context, npr
     parent = service.builder(plan)
     native = orm.CalcJobNode()
     for key, value in plan['validation_options'].items():
-        if key != 'environment_variables':
+        if key != 'prepend_text':
             native.set_option(key, value)
     native.store()
     hamiltonian = orm.SinglefileData(file=io.BytesIO(b'synthetic integral fixture'), filename='model.fcidump')
@@ -58,8 +58,10 @@ def test_real_validation_builder_inherits_budget_and_threads(export_context, npr
     assert options.max_memory_kb == memory*1024
     assert options.max_wallclock_seconds == seconds
     assert not options.withmpi
-    assert dict(options.environment_variables) == {
-        key:str(nprocs) for key in ('OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS')}
+    assert 'environment_variables' not in dict(options)
+    assert options.prepend_text.splitlines() == [
+        f'export {key}={nprocs}'
+        for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS')]
     assert {key: dict(options)[key] for key in plan['validation_options']} == plan['validation_options']
     assert child.hamiltonian.uuid == hamiltonian.uuid
     assert child.native_export.uuid == metadata.uuid
@@ -93,3 +95,24 @@ def test_export_review_describes_serial_validator_and_invalidates_budget(export_
             panel._review_current()
     finally:
         panel.close()
+
+
+def test_slurm_reads_account_and_uenv_before_worker_thread_exports():
+    from aiida.schedulers.datastructures import CodeRunMode, JobTemplate
+    from aiida.schedulers.plugins.slurm import SlurmScheduler
+    from aiida_empa_orca.energy import energy_worker_options
+
+    options = energy_worker_options({'nprocs': 2, 'memory_mb': 1024, 'wallclock_seconds': 60})
+    scheduler = SlurmScheduler()
+    job = JobTemplate()
+    job.job_resource = scheduler.create_job_resource(**options['resources'])
+    job.codes_info = []
+    job.codes_run_mode = CodeRunMode.SERIAL
+    job.job_environment = options.get('environment_variables', {})
+    # AiiDA joins Computer, Code and job prepend text in this order.
+    directives = ['#SBATCH --account=project', '#SBATCH --uenv=worker']
+    job.prepend_text = '\n'.join([*directives, options.get('prepend_text', '')])
+    lines = scheduler.get_submit_script(job).splitlines()
+    first_command = next(i for i, line in enumerate(lines) if line.strip() and not line.startswith('#'))
+    assert all(lines.index(line) < first_command for line in directives)
+    assert 'export OMP_NUM_THREADS=2' in lines[first_command:]

@@ -406,12 +406,23 @@ class EnergyStageParser(Parser):
             return self.exit_codes.ERROR_STAGE
 
 
-def export_validation_options(settings):
-    """Use the reviewed allocation for the serial worker and its CPU threads."""
+def energy_worker_options(settings):
+    """Preserve site scheduler directives before setting the worker thread limits."""
+    threads = int(settings["nprocs"])
+    if threads < 1:
+        raise ValueError("A positive number of worker threads is required")
+    # AiiDA renders environment_variables before Computer and Code prepend text.
+    # Slurm stops processing directives at the first shell command.
     return common_orbitals.options(settings) | {
-        'environment_variables': {key: str(settings['nprocs'])
-            for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS')},
+        "prepend_text": "\n".join(
+            f"export {key}={threads}"
+            for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+        ),
     }
+
+
+# Retain compatibility with earlier app versions importing this helper.
+export_validation_options = energy_worker_options
 
 
 class EnergyExportWorkChain(engine.WorkChain):

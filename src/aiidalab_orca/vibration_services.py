@@ -3,6 +3,7 @@
 from aiida import orm
 from aiida.engine import submit
 
+from . import __version__
 from aiida_empa_orca.input import render_input
 from aiida_empa_orca.vibrations import (
     PROCESS_TYPE, OUTPUTS, VibrationsWorkChain, frequency_parameters,
@@ -117,7 +118,7 @@ def submit_plan(plan):
     prepared = builder(plan)
     source_uuid = plan['source_uuid']
     node = submit(prepared)
-    node.base.extras.set('aiidalab_orca', {'version': '0.1.0', 'view': 'vibrations', 'source_uuid': str(source_uuid)})
+    node.base.extras.set('aiidalab_orca', {'version': __version__, 'view': 'vibrations', 'source_uuid': str(source_uuid)})
     return str(node.uuid)
 
 

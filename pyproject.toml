@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aiidalab-orca"
-version = "0.1.0"
+version = "0.1.1"
 description = "AiiDAlab interface for composable molecular ORCA workflows"
 requires-python = ">=3.12"
 dependencies = [
@@ -21,7 +21,7 @@ dependencies = [
   "cubehandler @ git+https://github.com/nanotech-empa/cubehandler.git@245db38e6a01279c3d911b4217fdf3757033ae14",
   "aiidalab-widgets-base==3.0.1",
   # Merged shared viewer/CDXML, slice alignment and .cube tempfile contract.
-  "aiidalab-widgets-empa[cube] @ git+https://github.com/nanotech-empa/aiidalab-widgets-empa.git@3473d7f3ac6cac57d1343d44f6177c56aea2436a",
+  "aiidalab-widgets-empa[cube]==0.3.0",
 ]
 
 [project.entry-points."aiidalab_assistant.workflow_guides"]

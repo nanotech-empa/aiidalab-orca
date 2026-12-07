@@ -7,6 +7,7 @@ from aiida import orm
 from aiida.common.exceptions import NotExistent
 from aiida.engine import submit
 
+from . import __version__
 from aiida_empa_orca.reuse import PROCESS_TYPE
 from aiida_empa_orca.settings import normalize_settings, validate_molecule
 from aiida_empa_orca.workchains import get_builder, plan_geometry
@@ -146,7 +147,7 @@ def submit_plan(review, label):
     if not get_daemon_client().is_daemon_running:
         raise ValueError("The AiiDA daemon is not running. Start it before submitting.")
     node = submit(reviewed_builder(review, label))
-    node.base.extras.set("aiidalab_orca", {"version": "0.1.0", "view": "geometry" if review["optimize"] else "scf"})
+    node.base.extras.set("aiidalab_orca", {"version": __version__, "view": "geometry" if review["optimize"] else "scf"})
     return str(node.uuid)
 
 

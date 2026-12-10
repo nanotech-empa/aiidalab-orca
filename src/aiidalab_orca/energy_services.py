@@ -9,6 +9,7 @@ from aiida_empa_orca import casci, common_orbitals
 from aiida_empa_orca.energy import (
     EnergyExportWorkChain,
     EnergyStageCalculation,
+    energy_worker_options,
     export_input,
     export_validation_options,
     worker_manifest,
@@ -434,16 +435,11 @@ def builder(plan):
             prepared.outputs.prepared,
             prepared.outputs.result,
         )
-    result.metadata.options = {
-        "resources": {"num_machines": 1, "num_mpiprocs_per_machine": plan["processes"]},
-        "max_memory_kb": plan["memory_mb"] * 1024,
-        "max_wallclock_seconds": plan["wallclock_seconds"],
-        "withmpi": False,
-        "environment_variables": {
-            key: str(plan["processes"])
-            for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
-        },
-    }
+    result.metadata.options = energy_worker_options({
+        "nprocs": plan["processes"],
+        "memory_mb": plan["memory_mb"],
+        "wallclock_seconds": plan["wallclock_seconds"],
+    })
     result.metadata.label = STAGE_LABELS[plan["operation"]]
     return result
 

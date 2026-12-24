@@ -61,6 +61,34 @@ def test_load_structure_preserves_source_uuid(adapter, aiida_profile):
     assert adapter.app.structure.atoms.get_chemical_formula() == "H2"
 
 
+@pytest.mark.parametrize('page', [1, 2])
+def test_first_chat_structure_load_reveals_host_before_mounting_viewer(
+    aiida_profile, monkeypatch, page
+):
+    from aiida import orm
+    monkeypatch.setattr('aiidalab_orca.services.codes', lambda: [])
+    source = orm.StructureData(ase=Atoms('H2', positions=[[0, 0, 0], [0, 0, .74]])).store()
+    app = OrcaApp(enable_assistant=False)
+    adapter = OrcaAssistantAdapter(app)
+    app.pages.selected_index = page
+    set_atoms = app.structure.set_atoms
+
+    def mount(atoms, **kwargs):
+        assert app.pages.selected_index == 0
+        assert app.steps.selected_index == 0
+        assert not app.structure.geometry_panel.children
+        set_atoms(atoms, **kwargs)
+
+    monkeypatch.setattr(app.structure, 'set_atoms', mount)
+    try:
+        result = adapter.load_structure(str(source.uuid), adapter.context()['revision'])
+        assert result['source_uuid'] == str(source.uuid)
+        assert result['geometry']['atom_count'] == 2
+        assert not result['submitted']
+    finally:
+        app.close()
+
+
 def test_import_smiles_uses_gui_builder_and_preserves_smiles_provenance(adapter, aiida_profile):
     from aiida import orm
     ToolRegistry = pytest.importorskip("aiidalab_ai_assistant.tools").ToolRegistry

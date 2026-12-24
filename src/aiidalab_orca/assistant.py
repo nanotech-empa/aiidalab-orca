@@ -171,9 +171,10 @@ class OrcaAssistantAdapter:
         if self.app._submitted:
             raise ValueError("Use Edit a copy before replacing the submitted structure")
         atoms = structure_io.load_structure(structure_uuid)
-        self.app.structure.set_atoms(atoms, source_uuid=structure_uuid)
+        # Match the manual route: reveal the host before mounting a first NGL view.
         self.app.pages.selected_index = 0
         self.app.steps.selected_index = 0
+        self.app.structure.set_atoms(atoms, source_uuid=structure_uuid)
         self._undo = self._after = None
         return self._state()
 
